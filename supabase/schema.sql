@@ -72,6 +72,10 @@ alter table public.graph_edges enable row level security;
 alter table public.workflow_runs enable row level security;
 alter table public.publication_records enable row level security;
 
+grant usage on schema public to anon, authenticated;
+grant select on public.papers, public.graph_nodes, public.graph_edges, public.workflow_runs, public.publication_records to anon;
+grant select, insert, update, delete on public.papers, public.graph_nodes, public.graph_edges, public.workflow_runs, public.publication_records to authenticated;
+
 create policy "users own papers" on public.papers for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy "users own graph nodes" on public.graph_nodes for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy "users own graph edges" on public.graph_edges for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
