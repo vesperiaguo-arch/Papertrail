@@ -20,6 +20,7 @@
         <label>密码<input id="authPassword" type="password" autocomplete="current-password" minlength="8" required placeholder="至少 8 位"></label>
         <button id="signInButton" class="auth-primary" type="submit">登录</button>
         <button id="signUpButton" class="auth-secondary" type="button">创建账户</button>
+        <button id="resendVerificationButton" class="auth-secondary" type="button">重新发送验证邮件</button>
       </form>
       <p id="authMessage" class="auth-message" role="status"></p>
       <button id="previewButton" class="preview-button hidden" type="button">仅预览界面</button>
@@ -94,6 +95,6 @@
   </div>
   <div id="toast" role="status"></div>
   <script src="app.js"></script>
-  <script type="module" src="auth.js?v=20260727-1"></script>
+  <script type="module" src="auth.js?v=20260727-2"></script>
 </body>
 </html>
