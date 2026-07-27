@@ -149,13 +149,45 @@ function getYearSelection() {
   return from <= to ? `${from}-${to}` : null;
 }
 
-function runTask(kind, count) {
+async function queueWorkflow(kind, input) {
+  const context = window.PapertrailContext;
+  if (!context) return { preview: true };
+  const uploadedFiles = [];
+  for (const file of state.files) {
+    const cleanName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const path = `${context.user.id}/${crypto.randomUUID()}-${cleanName}`;
+    const { error } = await context.supabase.storage.from('paper-pdfs').upload(path, file, { contentType: 'application/pdf', upsert: false });
+    if (error) throw error;
+    uploadedFiles.push({ name: file.name, path, size: file.size });
+  }
+  const { data, error } = await context.supabase.from('workflow_runs').insert({
+    user_id: context.user.id,
+    mode: kind,
+    status: 'queued',
+    input: { ...input, files: uploadedFiles }
+  }).select('id').single();
+  if (error) throw error;
+  return { id: data.id, preview: false };
+}
+
+async function runTask(kind, count, input) {
   if (state.task) return toast('已有任务正在运行');
   state.task = { kind };
   let index = 0;
   const chip = document.querySelector('#pipelineState');
-  chip.textContent = kind === 'discover' ? '正在检索' : '正在解析论文';
+  chip.textContent = '正在保存任务';
   renderPipeline(0);
+  let queued;
+  try {
+    queued = await queueWorkflow(kind, input);
+  } catch (error) {
+    state.task = null;
+    renderPipeline();
+    chip.textContent = '任务创建失败';
+    toast(`任务创建失败：${error.message}`);
+    return;
+  }
+  chip.textContent = kind === 'discover' ? '正在检索' : '正在解析论文';
   const timer = setInterval(() => {
     index += 1;
     if (index < pipelineSteps.length) {
@@ -165,9 +197,9 @@ function runTask(kind, count) {
     }
     clearInterval(timer);
     renderPipeline(pipelineSteps.length);
-    chip.textContent = '待连接执行环境';
+    chip.textContent = queued.preview ? '预览完成' : '已加入个人任务队列';
     state.task = null;
-    toast(`工作流清单已生成：${count} 个论文输入。连接 Codex 后可执行检索、制图与发布。`);
+    toast(queued.preview ? `预览完成：${count} 个论文输入。` : `任务已保存到你的账户：${count} 个论文输入。`);
   }, 650);
 }
 
@@ -220,7 +252,14 @@ document.querySelector('#runDiscovery').addEventListener('click', () => {
   if (!topic) return toast('请先输入或点选研究主题');
   if (!getYearSelection()) return toast('起始年份不能晚于结束年份');
   if (document.querySelector('#venueSelect').value === '__custom__' && !document.querySelector('#customVenue').value.trim()) return toast('请输入自定义会议或刊物');
-  runTask('discover', 2);
+  const venueSelect = document.querySelector('#venueSelect');
+  runTask('discover', 2, {
+    topic,
+    venue: venueSelect.value === '__custom__' ? document.querySelector('#customVenue').value.trim() : venueSelect.value,
+    years: getYearSelection(),
+    distinction_only: document.querySelector('#awardOnly').checked,
+    distinction_label: document.querySelector('#awardLabel').textContent
+  });
 });
 document.querySelector('#runImport').addEventListener('click', () => {
   const links = document.querySelector('#paperLinks').value.split(/\n+/).map(value => value.trim()).filter(Boolean);
@@ -232,7 +271,7 @@ document.querySelector('#runImport').addEventListener('click', () => {
   }
   feedback.textContent = `已接收 ${links.length} 个链接与 ${state.files.length} 个 PDF，准备精读`;
   feedback.className = 'feedback';
-  runTask('import', links.length + state.files.length);
+  runTask('import', links.length + state.files.length, { links });
 });
 
 setupVenues();
