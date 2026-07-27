@@ -52,6 +52,7 @@ function showAuth(message = '') {
 function setBusy(busy) {
   document.querySelector('#signInButton').disabled = busy;
   document.querySelector('#signUpButton').disabled = busy;
+  document.querySelector('#resendVerificationButton').disabled = busy;
 }
 
 async function signIn(event) {
@@ -84,6 +85,25 @@ async function signUp() {
   setBusy(false);
 }
 
+async function resendVerification() {
+  const email = document.querySelector('#authEmail').value.trim();
+  if (!email) {
+    authMessage.textContent = '请先输入注册邮箱。';
+    return;
+  }
+  setBusy(true);
+  authMessage.textContent = '正在重新发送验证邮件…';
+  const { error } = await supabase.auth.resend({
+    type: 'signup',
+    email,
+    options: { emailRedirectTo: getAuthRedirectUrl() }
+  });
+  authMessage.textContent = error
+    ? `发送失败：${error.message}`
+    : '新的验证邮件已发送，请检查收件箱和垃圾邮件。';
+  setBusy(false);
+}
+
 if (!isSupabaseConfigured()) {
   backendNotice.textContent = '账户后端尚未配置。部署前需要连接 Supabase 项目。';
   backendNotice.classList.remove('hidden');
@@ -97,6 +117,7 @@ if (!isSupabaseConfigured()) {
   });
   authForm.addEventListener('submit', signIn);
   document.querySelector('#signUpButton').addEventListener('click', signUp);
+  document.querySelector('#resendVerificationButton').addEventListener('click', resendVerification);
   document.querySelector('#signOutButton').addEventListener('click', async () => {
     await supabase.auth.signOut();
   });
