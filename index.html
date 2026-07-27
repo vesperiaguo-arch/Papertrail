@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Papertrail Studio</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="enhancements.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-mark">P</span><div><strong>Papertrail</strong><small>论文内容工作台</small></div></div>
+      <nav aria-label="主导航">
+        <button class="nav-item active" data-view="workspace"><span>⌘</span>工作台</button>
+        <button class="nav-item" data-view="library"><span>▤</span>阅读清单 <b id="libraryCount">4</b></button>
+        <button class="nav-item" data-view="graph"><span>⌁</span>关系图谱</button>
+      </nav>
+      <div class="skill-status"><span class="status-dot"></span><div><strong>Skill 已就绪</strong><small>publish-paper-notes</small></div></div>
+      <button class="settings" aria-label="设置">⚙</button>
+    </aside>
+
+    <main>
+      <header class="topbar"><div><p class="eyebrow">ACADEMIC PUBLISHING OS</p><h1 id="pageTitle">新建论文笔记</h1></div><div class="top-actions"><button class="icon-btn" title="查看任务通知">◌</button><span class="avatar">V</span></div></header>
+
+      <section id="workspace" class="view active-view">
+        <div class="mode-grid">
+          <article class="mode-panel primary-panel">
+            <div class="panel-index">01</div><div class="panel-icon">✦</div>
+            <p class="eyebrow">DISCOVER & CREATE</p><h2>一键全流程</h2>
+            <p>从最新会议论文检索开始，完成精读、撰写、制图与发布。</p>
+            <label>研究主题<input id="topicInput" value="人机协作与具身智能" placeholder="输入领域或研究问题"></label>
+            <div class="topic-head"><span>前沿综述主题</span><button id="refreshTopics" class="text-btn" type="button">刷新</button></div>
+            <div id="topicTags" class="topic-tags" aria-label="动态研究主题"></div>
+            <div class="row venue-year-row">
+              <label>领域与来源<select id="venueSelect"></select></label>
+              <label>年份方式<select id="yearMode"><option value="single">单年</option><option value="range">年份范围</option></select></label>
+            </div>
+            <label id="customVenueWrap" class="custom-venue hidden">自定义会议或刊物<input id="customVenue" list="venueSuggestions" placeholder="输入或选择会议、期刊、核心刊物"></label>
+            <datalist id="venueSuggestions"></datalist>
+            <div id="singleYear" class="year-controls"><label>年份<select id="yearSingle"></select></label></div>
+            <div id="rangeYears" class="year-controls row hidden"><label>起始年份<select id="yearFrom"></select></label><label>结束年份<select id="yearTo"></select></label></div>
+            <label class="check"><input id="awardOnly" type="checkbox" checked> <span id="awardLabel">仅检索 Best Paper / Honorable Mention</span></label>
+            <button id="runDiscovery" class="action primary-action">运行全流程 <span>→</span></button>
+          </article>
+
+          <article class="mode-panel import-panel">
+            <div class="panel-index">02</div><div class="panel-icon">↗</div>
+            <p class="eyebrow">IMPORT & READ</p><h2>从论文链接开始</h2>
+            <p>粘贴任意论文页面链接，或上传 PDF，跳过检索直接进入精读。</p>
+            <label>论文链接（每行一篇）<textarea id="paperLinks" placeholder="任意论文页面、机构仓储或下载链接"></textarea></label>
+            <div class="upload-row"><label class="upload-btn" for="paperFiles">上传 PDF</label><input id="paperFiles" type="file" accept="application/pdf,.pdf" multiple><span id="fileSummary">尚未选择文件</span></div>
+            <div id="fileList" class="file-list"></div>
+            <div id="linkFeedback" class="feedback">支持任意论文链接与多个 PDF 文档</div>
+            <button id="runImport" class="action secondary-action">阅读并生成 <span>→</span></button>
+          </article>
+        </div>
+
+        <section class="pipeline-section">
+          <div class="section-heading"><div><p class="eyebrow">LIVE WORKFLOW</p><h2>生成进度</h2></div><span id="pipelineState" class="state-chip">等待任务</span></div>
+          <div id="pipeline" class="pipeline"></div>
+        </section>
+      </section>
+
+      <section id="library" class="view">
+        <div class="library-tools"><div><p class="eyebrow">PUBLISHED READING LIST</p><h2>阅读清单</h2></div><div class="search-wrap">⌕ <input id="librarySearch" placeholder="搜索标题、作者、会议"></div></div>
+        <div id="libraryTable" class="library-table"></div>
+      </section>
+
+      <section id="graph" class="view">
+        <div class="graph-head"><div><p class="eyebrow">QUESTIONS & FINDINGS</p><h2>研究问题与发现关系图谱</h2></div><div class="legend"><span><i class="dot question"></i>研究问题</span><span><i class="dot finding"></i>研究发现</span></div></div>
+        <div class="graph-layout"><div id="graphCanvas" class="graph-canvas"></div><aside id="paperDetail" class="paper-detail"></aside></div>
+      </section>
+    </main>
+  </div>
+  <div id="toast" role="status"></div>
+  <script src="app.js"></script>
+</body>
+</html>
