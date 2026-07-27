@@ -28,6 +28,8 @@ function getAuthCallbackMessage() {
   return params.get('error_description')?.replaceAll('+', ' ') || '';
 }
 
+const authCallbackMessage = getAuthCallbackMessage();
+
 function showApp(user = null, preview = false) {
   authGate.classList.add('hidden');
   appShell.classList.remove('hidden');
@@ -100,12 +102,11 @@ if (!isSupabaseConfigured()) {
   });
   supabase.auth.onAuthStateChange((_event, session) => {
     if (session?.user) showApp(session.user);
-    else showAuth();
+    else showAuth(authCallbackMessage);
   });
   const { data } = await supabase.auth.getSession();
   if (data.session?.user) showApp(data.session.user);
   else {
-    const callbackMessage = getAuthCallbackMessage();
-    if (callbackMessage) showAuth(callbackMessage);
+    if (authCallbackMessage) showAuth(authCallbackMessage);
   }
 }
