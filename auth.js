@@ -13,6 +13,21 @@ const syncStatus = document.querySelector('#syncStatus');
 
 let supabase = null;
 
+function getAuthRedirectUrl() {
+  const redirectUrl = new URL('./', window.location.href);
+  redirectUrl.search = '';
+  redirectUrl.hash = '';
+  return redirectUrl.href;
+}
+
+function getAuthCallbackMessage() {
+  const params = new URLSearchParams(window.location.hash.slice(1));
+  if (params.get('error_code') === 'otp_expired') {
+    return '验证链接已过期。请重新输入邮箱和密码，再点击“创建账户”获取新邮件。';
+  }
+  return params.get('error_description')?.replaceAll('+', ' ') || '';
+}
+
 function showApp(user = null, preview = false) {
   authGate.classList.add('hidden');
   appShell.classList.remove('hidden');
@@ -58,7 +73,11 @@ async function signUp() {
     setBusy(false);
     return;
   }
-  const { data, error } = await supabase.auth.signUp({ email, password });
+  const { data, error } = await supabase.auth.signUp({
+    email,
+    password,
+    options: { emailRedirectTo: getAuthRedirectUrl() }
+  });
   authMessage.textContent = error ? error.message : data.session ? '' : '验证邮件已发送，请完成验证后登录。';
   setBusy(false);
 }
@@ -85,4 +104,8 @@ if (!isSupabaseConfigured()) {
   });
   const { data } = await supabase.auth.getSession();
   if (data.session?.user) showApp(data.session.user);
+  else {
+    const callbackMessage = getAuthCallbackMessage();
+    if (callbackMessage) showAuth(callbackMessage);
+  }
 }
