@@ -21,10 +21,12 @@ function showApp(user = null, preview = false) {
   accountAvatar.textContent = email.slice(0, 1).toUpperCase();
   syncStatus.textContent = preview ? '未连接后端' : '已连接个人空间';
   document.querySelector('#signOutButton').classList.toggle('hidden', preview);
+  window.PapertrailContext = preview ? null : { supabase, user };
   if (!preview) window.PapertrailApp?.loadUserWorkspace(supabase, user.id);
 }
 
 function showAuth(message = '') {
+  window.PapertrailContext = null;
   authGate.classList.remove('hidden');
   appShell.classList.add('hidden');
   authMessage.textContent = message;
