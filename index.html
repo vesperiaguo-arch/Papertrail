@@ -35,6 +35,7 @@
         <button class="nav-item active" data-view="workspace"><span>⌘</span>工作台</button>
         <button class="nav-item" data-view="library"><span>▤</span>阅读清单 <b id="libraryCount">4</b></button>
         <button class="nav-item" data-view="graph"><span>⌁</span>关系图谱</button>
+        <button class="nav-item" data-view="models"><span>⚙</span>模型配置</button>
       </nav>
       <div class="skill-status"><span class="status-dot"></span><div><strong>账户数据已隔离</strong><small id="syncStatus">等待同步</small></div></div>
       <button class="settings" aria-label="设置">⚙</button>
@@ -91,9 +92,30 @@
         <div class="graph-head"><div><p class="eyebrow">QUESTIONS & FINDINGS</p><h2>研究问题与发现关系图谱</h2></div><div class="legend"><span><i class="dot question"></i>研究问题</span><span><i class="dot finding"></i>研究发现</span></div></div>
         <div class="graph-layout"><div id="graphCanvas" class="graph-canvas"></div><aside id="paperDetail" class="paper-detail"></aside></div>
       </section>
+
+      <section id="models" class="view">
+        <div class="model-head"><div><p class="eyebrow">PERSONAL MODEL ROUTING</p><h2>模型配置</h2></div><span class="state-chip">最多 10 个</span></div>
+        <div class="model-layout">
+          <form id="modelConfigForm" class="model-form">
+            <h3>添加模型</h3>
+            <div id="modelServiceNotice" class="model-service-notice hidden" role="alert"></div>
+            <label>配置名称<input id="modelLabel" required maxlength="80" placeholder="例如：DeepSeek 主模型"></label>
+            <label>API Base URL<input id="modelBaseUrl" required type="url" placeholder="https://api.example.com/v1"></label>
+            <label>模型名称<input id="modelName" required maxlength="160" placeholder="例如：deepseek-chat"></label>
+            <label>API Key<input id="modelApiKey" required type="password" autocomplete="off" placeholder="仅加密保存，不会再次显示"></label>
+            <button id="modelSaveButton" class="model-save" type="submit">保存模型</button>
+            <p id="modelConfigMessage" class="model-message" role="status"></p>
+          </form>
+          <div class="model-list-wrap">
+            <div><h3>调用优先级</h3><p>Agent 从第 1 个开始调用；失败时自动尝试下一个。</p></div>
+            <div id="modelConfigList" class="model-config-list"></div>
+          </div>
+        </div>
+      </section>
     </main>
   </div>
   <div id="toast" role="status"></div>
+  <script src="runtime-config.js"></script>
   <script src="app.js"></script>
   <script type="module" src="auth.js?v=20260727-2"></script>
 </body>
