@@ -8,7 +8,26 @@
   <link rel="stylesheet" href="enhancements.css">
 </head>
 <body>
-  <div class="app-shell">
+  <section id="authGate" class="auth-gate" aria-labelledby="authTitle">
+    <div class="auth-brand"><span class="brand-mark">P</span><strong>Papertrail</strong></div>
+    <div class="auth-panel">
+      <p class="eyebrow">PERSONAL RESEARCH WORKSPACE</p>
+      <h1 id="authTitle">登录你的论文工作台</h1>
+      <p>每个账户拥有独立的文献目录、研究关系图谱、生成任务和发布记录。</p>
+      <div id="backendNotice" class="backend-notice hidden"></div>
+      <form id="authForm">
+        <label>邮箱<input id="authEmail" type="email" autocomplete="email" required placeholder="name@example.com"></label>
+        <label>密码<input id="authPassword" type="password" autocomplete="current-password" minlength="8" required placeholder="至少 8 位"></label>
+        <button id="signInButton" class="auth-primary" type="submit">登录</button>
+        <button id="signUpButton" class="auth-secondary" type="button">创建账户</button>
+      </form>
+      <p id="authMessage" class="auth-message" role="status"></p>
+      <button id="previewButton" class="preview-button hidden" type="button">仅预览界面</button>
+      <small>登录即表示同意仅将论文与笔记数据用于你主动发起的工作流。</small>
+    </div>
+  </section>
+
+  <div id="appShell" class="app-shell hidden">
     <aside class="sidebar">
       <div class="brand"><span class="brand-mark">P</span><div><strong>Papertrail</strong><small>论文内容工作台</small></div></div>
       <nav aria-label="主导航">
@@ -16,12 +35,12 @@
         <button class="nav-item" data-view="library"><span>▤</span>阅读清单 <b id="libraryCount">4</b></button>
         <button class="nav-item" data-view="graph"><span>⌁</span>关系图谱</button>
       </nav>
-      <div class="skill-status"><span class="status-dot"></span><div><strong>Skill 已就绪</strong><small>publish-paper-notes</small></div></div>
+      <div class="skill-status"><span class="status-dot"></span><div><strong>账户数据已隔离</strong><small id="syncStatus">等待同步</small></div></div>
       <button class="settings" aria-label="设置">⚙</button>
     </aside>
 
     <main>
-      <header class="topbar"><div><p class="eyebrow">ACADEMIC PUBLISHING OS</p><h1 id="pageTitle">新建论文笔记</h1></div><div class="top-actions"><button class="icon-btn" title="查看任务通知">◌</button><span class="avatar">V</span></div></header>
+      <header class="topbar"><div><p class="eyebrow">ACADEMIC PUBLISHING OS</p><h1 id="pageTitle">新建论文笔记</h1></div><div class="top-actions"><button class="icon-btn" title="查看任务通知">◌</button><button id="accountButton" class="account-button" type="button"><span id="accountAvatar" class="avatar">U</span><span id="accountEmail">账户</span></button><button id="signOutButton" class="icon-btn" title="退出登录">↪</button></div></header>
 
       <section id="workspace" class="view active-view">
         <div class="mode-grid">
@@ -75,5 +94,6 @@
   </div>
   <div id="toast" role="status"></div>
   <script src="app.js"></script>
+  <script type="module" src="auth.js"></script>
 </body>
 </html>
