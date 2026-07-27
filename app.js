@@ -96,8 +96,84 @@ function toast(message) {
 function switchView(id) {
   document.querySelectorAll('.view').forEach(view => view.classList.toggle('active-view', view.id === id));
   document.querySelectorAll('.nav-item').forEach(item => item.classList.toggle('active', item.dataset.view === id));
-  document.querySelector('#pageTitle').textContent = { workspace: '新建论文笔记', library: '阅读清单', graph: '关系图谱' }[id];
+  document.querySelector('#pageTitle').textContent = { workspace: '新建论文笔记', library: '阅读清单', graph: '关系图谱', models: '模型配置' }[id];
   if (id === 'graph') renderGraph();
+  if (id === 'models') {
+    updateModelServiceState();
+    loadModelConfigs();
+  }
+}
+
+async function agentRequest(path, options = {}) {
+  const context = window.PapertrailContext;
+  const baseUrl = window.PAPERTRAIL_CONFIG?.agentApiUrl;
+  if (!context || !baseUrl) throw new Error('模型服务尚未部署');
+  const { data } = await context.supabase.auth.getSession();
+  const response = await fetch(`${baseUrl.replace(/\/$/, '')}${path}`, {
+    ...options,
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session?.access_token}`, ...(options.headers || {}) }
+  });
+  if (!response.ok) {
+    const detail = await response.json().catch(() => ({}));
+    throw new Error(detail.detail || `请求失败 (${response.status})`);
+  }
+  return response.status === 204 ? null : response.json();
+}
+
+async function updateModelServiceState() {
+  const form = document.querySelector('#modelConfigForm');
+  const notice = document.querySelector('#modelServiceNotice');
+  const button = document.querySelector('#modelSaveButton');
+  const baseUrl = window.PAPERTRAIL_CONFIG?.agentApiUrl;
+  let message = '';
+  if (!baseUrl) {
+    message = 'Papertrail 模型服务尚未部署，暂时无法安全保存 API Key。部署 Agent 并配置服务地址后，此处会自动开放。';
+  } else {
+    try {
+      const response = await fetch(`${baseUrl.replace(/\/$/, '')}/healthz`, { signal: AbortSignal.timeout(5000) });
+      if (!response.ok) throw new Error();
+    } catch {
+      message = '无法连接 Papertrail 模型服务。你的 API Key 尚未提交或保存，请等待服务恢复后重试。';
+    }
+  }
+  const available = !message;
+  notice.textContent = message;
+  notice.classList.toggle('hidden', available);
+  form.querySelectorAll('input').forEach(input => { input.disabled = !available; });
+  button.disabled = !available;
+  button.textContent = available ? '保存模型' : (baseUrl ? '模型服务不可用' : '等待模型服务部署');
+  return available;
+}
+
+async function loadModelConfigs() {
+  const list = document.querySelector('#modelConfigList');
+  list.innerHTML = '<p class="model-empty">正在读取…</p>';
+  try {
+    const configs = await agentRequest('/api/model-configs');
+    list.innerHTML = configs.length ? configs.map((config, index) => `
+      <div class="model-config" data-id="${config.id}">
+        <span class="model-priority">${index + 1}</span>
+        <div><strong>${escapeHtml(config.label)}</strong><small>${escapeHtml(config.model_name)} · ${escapeHtml(config.base_url)}</small><small>${config.api_key_masked}</small></div>
+        <label class="model-toggle"><input type="checkbox" ${config.enabled ? 'checked' : ''} aria-label="启用 ${escapeHtml(config.label)}"><span>启用</span></label>
+        <div class="model-actions"><button type="button" data-action="up" title="提高优先级" ${index === 0 ? 'disabled' : ''}>↑</button><button type="button" data-action="down" title="降低优先级" ${index === configs.length - 1 ? 'disabled' : ''}>↓</button><button type="button" data-action="delete" title="删除模型">×</button></div>
+      </div>`).join('') : '<p class="model-empty">尚未配置个人模型。任务将使用 Papertrail 默认模型。</p>';
+  } catch (error) {
+    list.innerHTML = `<p class="model-empty error">${escapeHtml(error.message)}</p>`;
+  }
+}
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+}
+
+async function reorderModel(element, direction) {
+  const rows = [...document.querySelectorAll('.model-config')];
+  const index = rows.indexOf(element);
+  const target = index + direction;
+  if (target < 0 || target >= rows.length) return;
+  [rows[index], rows[target]] = [rows[target], rows[index]];
+  await agentRequest('/api/model-configs/order', { method: 'PUT', body: JSON.stringify({ ids: rows.map(row => row.dataset.id) }) });
+  await loadModelConfigs();
 }
 
 function refreshTopics() {
@@ -170,10 +246,37 @@ async function queueWorkflow(kind, input) {
   return { id: data.id, preview: false };
 }
 
+const stageLabels = {
+  queued: ['等待执行', 0],
+  starting: ['启动 Agent', 0],
+  retrieving: ['检索与获取论文', 0],
+  reading: ['证据约束精读', 1],
+  rendering: ['生成笔记图片', 3],
+  review: ['等待发布审校', 4],
+  failed: ['任务失败', -1]
+};
+
+async function monitorWorkflow(runId) {
+  const { supabase } = window.PapertrailContext;
+  for (;;) {
+    const { data, error } = await supabase
+      .from('workflow_runs')
+      .select('status,stage,progress,output,error')
+      .eq('id', runId)
+      .single();
+    if (error) throw error;
+    const [label, pipelineIndex] = stageLabels[data.stage] || [data.stage, 0];
+    document.querySelector('#pipelineState').textContent = `${label} · ${data.progress}%`;
+    renderPipeline(pipelineIndex);
+    if (data.status === 'completed') return data;
+    if (data.status === 'failed') throw new Error(data.error || 'Agent 任务执行失败');
+    await new Promise(resolve => setTimeout(resolve, 2000));
+  }
+}
+
 async function runTask(kind, count, input) {
   if (state.task) return toast('已有任务正在运行');
   state.task = { kind };
-  let index = 0;
   const chip = document.querySelector('#pipelineState');
   chip.textContent = '正在保存任务';
   renderPipeline(0);
@@ -187,20 +290,27 @@ async function runTask(kind, count, input) {
     toast(`任务创建失败：${error.message}`);
     return;
   }
-  chip.textContent = kind === 'discover' ? '正在检索' : '正在解析论文';
-  const timer = setInterval(() => {
-    index += 1;
-    if (index < pipelineSteps.length) {
-      renderPipeline(index);
-      chip.textContent = `${pipelineSteps[index][0]}处理中`;
-      return;
-    }
-    clearInterval(timer);
+  if (queued.preview) {
     renderPipeline(pipelineSteps.length);
-    chip.textContent = queued.preview ? '预览完成' : '已加入个人任务队列';
+    chip.textContent = '预览完成';
     state.task = null;
-    toast(queued.preview ? `预览完成：${count} 个论文输入。` : `任务已保存到你的账户：${count} 个论文输入。`);
-  }, 650);
+    toast(`预览完成：${count} 个论文输入。`);
+    return;
+  }
+  chip.textContent = '等待 Agent 执行';
+  try {
+    const result = await monitorWorkflow(queued.id);
+    renderPipeline(pipelineSteps.length);
+    chip.textContent = '已生成，等待发布审校';
+    await loadUserWorkspace(window.PapertrailContext.supabase, window.PapertrailContext.user.id);
+    state.task = null;
+    toast(`Agent 已完成：${result.output?.papers?.length || count} 篇论文。`);
+  } catch (error) {
+    state.task = null;
+    renderPipeline();
+    chip.textContent = '任务失败';
+    toast(`Agent 执行失败：${error.message}`);
+  }
 }
 
 function handleFiles(event) {
@@ -247,6 +357,53 @@ document.querySelector('#venueSelect').addEventListener('change', updateVenue);
 document.querySelector('#yearMode').addEventListener('change', updateYearMode);
 document.querySelector('#paperFiles').addEventListener('change', handleFiles);
 document.querySelector('#librarySearch').addEventListener('input', event => renderLibrary(event.target.value));
+document.querySelector('.settings').addEventListener('click', () => switchView('models'));
+document.querySelector('#modelConfigForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  const message = document.querySelector('#modelConfigMessage');
+  const button = document.querySelector('#modelSaveButton');
+  if (!(await updateModelServiceState())) return;
+  message.textContent = '正在加密保存…';
+  button.disabled = true;
+  try {
+    await agentRequest('/api/model-configs', { method: 'POST', body: JSON.stringify({
+      label: document.querySelector('#modelLabel').value.trim(),
+      base_url: document.querySelector('#modelBaseUrl').value.trim(),
+      model_name: document.querySelector('#modelName').value.trim(),
+      api_key: document.querySelector('#modelApiKey').value,
+      enabled: true
+    }) });
+    event.target.reset();
+    message.textContent = '已保存';
+    await loadModelConfigs();
+  } catch (error) {
+    message.textContent = `保存失败：${error.message}`;
+    toast(`保存失败：${error.message}`);
+  } finally {
+    button.disabled = false;
+    button.textContent = '保存模型';
+  }
+});
+document.querySelector('#modelConfigList').addEventListener('click', async event => {
+  const button = event.target.closest('button[data-action]');
+  if (!button) return;
+  const row = button.closest('.model-config');
+  try {
+    if (button.dataset.action === 'up') await reorderModel(row, -1);
+    if (button.dataset.action === 'down') await reorderModel(row, 1);
+    if (button.dataset.action === 'delete') {
+      await agentRequest(`/api/model-configs/${row.dataset.id}`, { method: 'DELETE' });
+      await loadModelConfigs();
+    }
+  } catch (error) { toast(`模型配置失败：${error.message}`); }
+});
+document.querySelector('#modelConfigList').addEventListener('change', async event => {
+  if (event.target.type !== 'checkbox') return;
+  const row = event.target.closest('.model-config');
+  try {
+    await agentRequest(`/api/model-configs/${row.dataset.id}/enabled`, { method: 'PUT', body: JSON.stringify({ enabled: event.target.checked }) });
+  } catch (error) { event.target.checked = !event.target.checked; toast(`模型配置失败：${error.message}`); }
+});
 document.querySelector('#runDiscovery').addEventListener('click', () => {
   const topic = document.querySelector('#topicInput').value.trim();
   if (!topic) return toast('请先输入或点选研究主题');
