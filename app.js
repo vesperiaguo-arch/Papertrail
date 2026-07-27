@@ -24,7 +24,7 @@ const papers = [
   { id: 'domestic', venue: '《软件学报》2025', title: '面向人机协同的智能体交互研究综述', authors: '陈等', date: '2025-08', status: '待读', doi: '—', note: '—', question: '智能体协同研究有哪些稳定的问题谱系？', finding: '协商、边界理解与失败修复构成跨场景共同机制。' }
 ];
 
-const graphNodes = [
+const sampleGraphNodes = [
   { id: 'q-control', paper: 'cocoa', kind: 'question', venue: 'CHI 2026', label: '如何持续协商人机分工？', x: 175, y: 150 },
   { id: 'f-reassign', paper: 'cocoa', kind: 'finding', venue: 'CHI 2026', label: '可重分工提升控制与易用性', x: 445, y: 115 },
   { id: 'q-adopt', paper: 'lovot', kind: 'question', venue: 'HRI 2026', label: '弱能力为何不导致弃用？', x: 205, y: 410 },
@@ -32,11 +32,55 @@ const graphNodes = [
   { id: 'f-repair', paper: 'domestic', kind: 'finding', venue: '软件学报', label: '失败修复是跨场景共同机制', x: 680, y: 240 }
 ];
 
-const graphEdges = [
+const sampleGraphEdges = [
   ['q-control', 'f-reassign', '回答'], ['q-adopt', 'f-care', '回答'], ['f-reassign', 'f-repair', '机制延伸'], ['f-care', 'f-repair', '共同机制'], ['q-control', 'q-adopt', '边界对照']
 ];
 
-const state = { papers: [...papers], task: null, files: [] };
+const state = { papers: [...papers], graphNodes: [...sampleGraphNodes], graphEdges: [...sampleGraphEdges], task: null, files: [] };
+
+async function loadUserWorkspace(supabase, userId) {
+  const [papersResult, nodesResult, edgesResult] = await Promise.all([
+    supabase.from('papers').select('id,title,authors,venue,publication_date,doi,status,research_question,findings,note_body,xhs_url').eq('user_id', userId).order('updated_at', { ascending: false }),
+    supabase.from('graph_nodes').select('id,paper_id,kind,label').eq('user_id', userId).order('created_at', { ascending: true }),
+    supabase.from('graph_edges').select('source_node_id,target_node_id,relation').eq('user_id', userId).order('created_at', { ascending: true })
+  ]);
+  const firstError = papersResult.error || nodesResult.error || edgesResult.error;
+  if (firstError) {
+    toast(`同步失败：${firstError.message}`);
+    return;
+  }
+  state.papers = papersResult.data.map(paper => ({
+    id: paper.id,
+    venue: paper.venue || '未分类',
+    title: paper.title,
+    authors: (paper.authors || []).join(', '),
+    date: paper.publication_date || '—',
+    status: paper.status,
+    doi: paper.doi || '—',
+    note: paper.note_body ? '已生成' : '—',
+    question: paper.research_question || '待提取',
+    finding: Array.isArray(paper.findings) ? paper.findings.join('；') : '待提取'
+  }));
+  state.graphNodes = nodesResult.data.map((node, index) => {
+    const paper = state.papers.find(item => item.id === node.paper_id);
+    const angle = (Math.PI * 2 * index) / Math.max(nodesResult.data.length, 1);
+    const ring = 150 + (index % 2) * 60;
+    return {
+      id: node.id,
+      paper: node.paper_id,
+      kind: node.kind,
+      venue: paper?.venue || '未分类',
+      label: node.label,
+      x: 410 + Math.cos(angle) * ring,
+      y: 285 + Math.sin(angle) * ring
+    };
+  });
+  state.graphEdges = edgesResult.data.map(edge => [edge.source_node_id, edge.target_node_id, edge.relation]);
+  renderLibrary();
+  document.querySelector('#syncStatus').textContent = `已同步 ${state.papers.length} 篇`;
+}
+
+window.PapertrailApp = { loadUserWorkspace };
 
 function renderPipeline(active = -1) {
   document.querySelector('#pipeline').innerHTML = pipelineSteps.map((step, index) => `<div class="pipe-step ${index < active ? 'done' : ''} ${index === active ? 'running' : ''}"><span>0${index + 1}</span><strong>${step[0]}</strong><small>${step[1]}</small></div>`).join('');
@@ -140,23 +184,29 @@ function renderLibrary(query = '') {
 }
 
 function renderGraph() {
-  const nodeById = Object.fromEntries(graphNodes.map(node => [node.id, node]));
-  const lines = graphEdges.map(([from, to, label]) => {
+  if (!state.graphNodes.length) {
+    document.querySelector('#graphCanvas').innerHTML = '<div class="empty-state"><strong>暂无关系节点</strong><p>精读论文后，研究问题与发现会出现在这里。</p></div>';
+    document.querySelector('#paperDetail').innerHTML = '<p class="eyebrow">PERSONAL GRAPH</p><h3>从你的第一篇论文开始</h3><p>图谱只展示当前登录账户的数据。</p>';
+    return;
+  }
+  const nodeById = Object.fromEntries(state.graphNodes.map(node => [node.id, node]));
+  const lines = state.graphEdges.map(([from, to, label]) => {
     const a = nodeById[from];
     const b = nodeById[to];
+    if (!a || !b) return '';
     return `<line class="edge" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/><text class="edge-label" x="${(a.x + b.x) / 2}" y="${(a.y + b.y) / 2 - 8}">${label}</text>`;
   }).join('');
-  const nodes = graphNodes.map(node => `<g class="node ${node.kind}" data-id="${node.id}" transform="translate(${node.x},${node.y})"><circle r="28"/><text class="venue-node-label" text-anchor="middle" y="4">${node.venue}</text><text class="claim-node-label" text-anchor="middle" y="52">${node.label}</text></g>`).join('');
+  const nodes = state.graphNodes.map(node => `<g class="node ${node.kind}" data-id="${node.id}" transform="translate(${node.x},${node.y})"><circle r="28"/><text class="venue-node-label" text-anchor="middle" y="4">${node.venue}</text><text class="claim-node-label" text-anchor="middle" y="52">${node.label}</text></g>`).join('');
   document.querySelector('#graphCanvas').innerHTML = `<svg viewBox="0 0 820 570" role="img" aria-label="研究问题与发现关系图谱">${lines}${nodes}</svg>`;
   document.querySelectorAll('.node').forEach(node => node.addEventListener('click', () => showGraphNode(node.dataset.id)));
-  showGraphNode('q-control');
+  showGraphNode(state.graphNodes[0].id);
 }
 
 function showGraphNode(id) {
-  const node = graphNodes.find(item => item.id === id);
+  const node = state.graphNodes.find(item => item.id === id);
   const paper = state.papers.find(item => item.id === node.paper);
-  const content = node.kind === 'question' ? paper.question : paper.finding;
-  document.querySelector('#paperDetail').innerHTML = `<p class="eyebrow">${node.kind === 'question' ? '研究问题' : '研究发现'} · ${node.venue}</p><h3>${content}</h3><p>${paper.title}</p><p>${paper.authors}</p><p><strong>关联研究问题</strong><br>${paper.question}</p><p><strong>核心发现</strong><br>${paper.finding}</p>`;
+  const content = node.label;
+  document.querySelector('#paperDetail').innerHTML = `<p class="eyebrow">${node.kind === 'question' ? '研究问题' : '研究发现'} · ${node.venue}</p><h3>${content}</h3><p>${paper?.title || '未关联论文'}</p><p>${paper?.authors || ''}</p><p><strong>关联研究问题</strong><br>${paper?.question || '待提取'}</p><p><strong>核心发现</strong><br>${paper?.finding || '待提取'}</p>`;
 }
 
 document.querySelectorAll('.nav-item').forEach(button => button.addEventListener('click', () => switchView(button.dataset.view)));
